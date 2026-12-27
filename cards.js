@@ -26,20 +26,42 @@
   const reveal = (box, ...kids) => { box.replaceChildren(...kids.flat().filter(Boolean)); requestAnimationFrame(() => box.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' })); };
 
   /* ---------- голос и фото: сразу Тиме, без «Поделиться» ---------- */
+  const off = mic => mic.getTracks().forEach(t => t.stop());
+  const hears = async (mic, ms) => { // приходит ли с микрофона хоть что-то, кроме нулей
+    let c; try { c = new (window.AudioContext || window.webkitAudioContext)(); const a = c.createAnalyser(), d = new Float32Array(a.fftSize); c.createMediaStreamSource(mic).connect(a);
+      for (const t = performance.now(); performance.now() - t < ms;) { await A.wait(40); a.getFloatTimeDomainData(d); if (d.some(Boolean)) return true; } return false;
+    } catch (e) { return true; } finally { if (c) c.close().catch(() => {}); }
+  };
+  async function openMic() { // на ноутбуке микрофон «по умолчанию» бывает не воткнут и молчит: берём первый, который слышит. На iPhone он один
+    const get = id => navigator.mediaDevices.getUserMedia({ audio: id ? { deviceId: { exact: id } } : true }), first = await get(); if (A.IPHONE || await hears(first, 1500)) return first;
+    for (const d of await navigator.mediaDevices.enumerateDevices()) if (d.kind === 'audioinput' && d.deviceId && !/^(default|communications)$/.test(d.deviceId)) {
+      try { const m = await get(d.deviceId); if (await hears(m, 900)) { off(first); return m; } off(m); } catch (e) {}
+    }
+    return first;
+  }
+  async function weigh(blob) { // сколько секунд записалось и насколько громко. sec -1: браузер не разобрал, но файл не пустой
+    try {
+      const raw = await blob.arrayBuffer(), b = await new Promise((ok, no) => { const p = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100).decodeAudioData(raw, ok, no); if (p && p.then) p.then(ok, no); });
+      let peak = 0; for (const v of b.getChannelData(0)) if (Math.abs(v) > peak) peak = Math.abs(v); return { sec: b.duration, peak };
+    } catch (e) { return { sec: blob.size > 3000 ? -1 : 0, peak: 1 }; }
+  }
   function recorder(kind, text) {
     const box = h('div.out'), label = 'Записать голосовое'; let blob = null, link = '';
     const start = btn(label, async () => {
       if (!navigator.mediaDevices || !window.MediaRecorder) return A.tell('Санта, сейчас пришлю голосовое на польском. Сядь.');
       const mode = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) {} };
-      let mic; mode('play-and-record'); try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { sound.loudly(); return box.replaceChildren(h('p.answer', { text: 'Микрофон закрыт. Разреши его в настройках сайта.' })); }
+      let mic; const was = start.textContent; mode('play-and-record'); start.disabled = true; start.textContent = 'Ищу микрофон...'; try { mic = await openMic(); } catch (e) { sound.loudly(); return box.replaceChildren(h('p.answer', { text: e.name === 'NotFoundError' ? 'Микрофона нет. Подключи его и попробуй ещё раз.' : 'Микрофон закрыт. Разреши его в настройках сайта.' })); } finally { start.disabled = false; start.textContent = was; }
       const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)), rec = new MediaRecorder(mic, type ? { mimeType: type } : undefined), parts = [], t0 = Date.now();
       const stop = btn('Готово', () => rec.stop()), time = h('p.rec', { text: 'Говори... 0:00' }); start.hidden = true; box.replaceChildren(time, stop);
       const tick = setInterval(() => { const n = (Date.now() - t0) / 1000 | 0; time.textContent = 'Говори... 0:' + pad(n); if (n >= 59) rec.stop(); }, 300);
       rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
-      rec.onstop = () => {
-        clearInterval(tick); mic.getTracks().forEach(t => t.stop()); sound.loudly(); blob = new Blob(parts, { type: rec.mimeType }); if (link) URL.revokeObjectURL(link); link = URL.createObjectURL(blob);
-        start.textContent = 'Записать ещё раз'; start.classList.add('line'); start.hidden = false;
-        box.replaceChildren(h('audio', { controls: true, src: link, preload: 'auto' }), A.sender('Отправить Санте', () => A.postFile(kind, text, blob), () => 'Санта, сейчас пришлю голосовое на польском. Сядь.'));
+      rec.onstop = async () => {
+        clearInterval(tick); off(mic); sound.loudly(); const b = blob = new Blob(parts, { type: rec.mimeType }), w = await weigh(b); if (link) URL.revokeObjectURL(link); link = '';
+        start.hidden = false; start.textContent = 'Записать ещё раз';
+        if (w.sec >= 0 && w.sec < 0.3) { sound.no(); return box.replaceChildren(h('p.answer', { text: 'Микрофон ничего не услышал. Проверь, что он включён, и запиши ещё раз.' })); } // пустоту не показываем и не шлём
+        start.classList.add('line'); link = URL.createObjectURL(b); const player = h('audio', { controls: true, src: link, preload: 'auto' });
+        if (!A.IPHONE) player.addEventListener('loadedmetadata', () => { if (player.duration === Infinity) { player.addEventListener('timeupdate', () => { player.currentTime = 0; }, { once: true }); player.currentTime = 1e7; } }, { once: true }); // Chrome не пишет длину в файл: пусть посчитает
+        box.replaceChildren(...[w.peak < 0.004 && h('p.answer', { text: 'Очень тихо. Говори поближе к микрофону.' }), player, A.sender('Отправить Санте', () => A.postFile(kind, text, b, 'запись ' + w.sec.toFixed(1) + ' с, громкость ' + w.peak.toFixed(3) + '; '), () => 'Санта, сейчас пришлю голосовое на польском. Сядь.')].filter(Boolean));
       };
       rec.start(500);
     });
@@ -83,18 +105,24 @@
     },
     yellow() {
       const out = h('div.out');
-      const paper = d => { const c = h('div.badge', {}, h('img', { src: IMG + 'yellow/toy.webp' + V, alt: '' }), h('div', {}, h('small', { text: 'Пропуск' }), h('strong', { text: 'Банан' }), h('p', { text: 'Должность: ягода' }), h('p', { text: 'Действует, пока не съедят' })), h('div.seal', { html: ring('БЮРО САНТЫ', 'ДОПУЩЕН', d, 92) })); return [c, toTima('Прислать Санте', 'pass', 'Банан допущен к работе. Должность: ягода. Пропуск у мамы.')]; };
+      const paper = d => { const c = h('div.badge', {}, h('img', { src: IMG + 'yellow/photo.webp' + V, alt: '' }), h('div', {}, h('small', { text: 'Пропуск' }), h('strong', { text: 'Банан' }), h('p', { text: 'Должность: ягода' }), h('p', { text: 'Действует, пока не съедят' })), h('div.seal', { html: ring('БЮРО САНТЫ', 'ДОПУЩЕН', d, 92) })); return [c, toTima('Прислать Санте', 'pass', 'Банан допущен к работе. Должность: ягода. Пропуск у мамы.')]; };
       const issue = btn('Выдать пропуск', () => { put('pass', A.date()); issue.remove(); const p = paper(A.date()); reveal(out, p); setTimeout(() => slam(p[0].querySelector('.seal')), 350); setTimeout(() => sound.play('r-yellow', 0.9), 700); });
       sound.need('r-yellow'); if (data().pass) { out.append(...paper(data().pass)); return [out]; }
       return [issue, out];
     },
-    green() {
+    green(lead) {
       const num = h('b.count', { text: '10' }), go = btn('Трясти', async () => {
         go.disabled = true; const card = document.querySelector('.back'); card.classList.add('shake'); const end = Date.now() + 10000; let left;
         while ((left = end - Date.now()) > 0) { num.textContent = Math.ceil(left / 1000); sound.ice(); await wait(110 + Math.random() * 60); }
         card.classList.remove('shake'); num.textContent = '0'; sound.result(); go.textContent = 'Хватит, оно поняло'; setTimeout(() => { go.disabled = false; go.textContent = 'Трясти ещё'; num.textContent = '10'; }, 3500);
       });
-      return [h('ol', {}, h('li', { text: X.steps[0] }), h('li', {}, h('span', { text: X.steps[1] }), h('div.shaker', {}, num, go)), h('li', { text: X.steps[2] })), h('p.warn', { text: X.warning }), toTima('Позвать Санту смотреть', 'shake', 'Мамин лимонад готов. Звони, она покажет.')];
+      const first = h('li'), last = h('li'), warn = h('p.warn'), call = h('div.out'), tabs = h('div.tabs', { role: 'group', 'aria-label': 'Рецепт' });
+      const pour = k => { // 0: лимонад, 1: с градусом
+        const r = k ? X.strong : X; [...tabs.children].forEach((b, i) => b.setAttribute('aria-pressed', i === k)); lead.textContent = r.task; first.textContent = r.steps[0]; last.textContent = r.steps[2]; warn.textContent = r.warning;
+        call.replaceChildren(toTima('Позвать Санту смотреть', 'shake', k ? 'Мамин коктейль готов, тот, что с градусом. Звони, она покажет.' : 'Мамин лимонад готов. Звони, она покажет.'));
+      };
+      tabs.append(...['Лимонад', 'С градусом'].map((text, k) => h('button', { type: 'button', text, on: { click: () => { sound.ice(); pour(k); } } }))); pour(0);
+      return [tabs, h('ol', {}, first, h('li', {}, h('span', { text: X.steps[1] }), h('div.shaker', {}, num, go)), last), warn, call];
     },
     purple() {
       const c = h('canvas.sign-pad', { 'aria-label': 'Поле для подписи' }), out = h('div.out'); let g, last = null, ink = 0;
@@ -128,7 +156,7 @@
     const s = A.load(), when = (s.days || {})[PAGE] || A.now();
     const front = h('div.face.front', {}, h('img', { src: IMG + PAGE + '/card.webp' + V, alt: X.alt, width: 1024, height: 1536 }));
     const mark = postmark(when), rest = h('div.rest');
-    const inside = () => [h('p', { text: X.fact }), h('hr'), h('h2', { text: 'Задание' }), h('p', { text: X.task }), h('div.task', {}, tasks[PAGE]())];
+    const inside = () => { const lead = h('p', { text: X.task }); return [h('p', { text: X.fact }), h('hr'), h('h2', { text: 'Задание' }), lead, h('div.task', {}, tasks[PAGE](lead))]; };
     if ((s.open || {})[PAGE]) rest.append(...inside());
     else rest.append(h('p.hint', { text: X.hint }), btn('Пакет открыт', () => { // пока пакет закрыт, что внутри не рассказываем
       A.edit(x => { (x.open = x.open || {})[PAGE] = A.now(); }); A.post('open-' + PAGE, 'Мама открыла ' + T.names[PAGE] + ' пакет.'); sound.stamp(); rest.replaceChildren(...inside());

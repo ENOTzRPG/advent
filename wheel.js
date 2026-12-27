@@ -6,7 +6,7 @@
   const RING = ['orange', 'white', 'red', 'green', 'pink', 'blue', 'yellow', 'purple']; // по часовой от верха, как на рисунке
   const PULL = 480, RUN = 15000, LAPS = calm ? 4 : 12; // музыка написана под эти времена: zvuk/muzyka.py
   const mod = (a, b) => ((a % b) + b) % b, rnd = (a, b) => a + Math.random() * (b - a);
-  let day = 'red'; const pic = n => IMG + day + '/' + n + '.webp' + V;
+  let day = 'pink', cast = 'red'; const pic = (n, who = day) => IMG + who + '/' + n + '.webp' + V; // day: во что одето колесо, cast: чья вывеска и чей суровый енот
 
   /* ---------- сцена ---------- */
   const disc = h('canvas.disc', { width: 1040, height: 1040 }), smear = h('canvas.smear', { width: 520, height: 520 });
@@ -82,10 +82,10 @@
   function stampOn() { // БАМ: штамп влетает в вывеску, всё подпрыгивает
     sound.play('bam'); verdict.classList.add('on'); if (navigator.vibrate) navigator.vibrate([60, 30, 40]);
     play(verdict, [{ transform: 'translate(-50%,-50%) rotate(9deg) scale(3.4)', opacity: 0 }, { transform: 'translate(-50%,-50%) rotate(-8deg) scale(.93)', opacity: 1, offset: 0.62 }, { transform: 'translate(-50%,-50%) rotate(-8deg) scale(1)', opacity: 1 }], { duration: calm ? 1 : 190, easing: 'cubic-bezier(.4,0,1,.7)' });
-    if (!calm) setTimeout(() => A.app.animate([[0, 0], [-9, 7], [8, -8], [-6, 5], [5, -3], [-2, 2], [0, 0]].map(([x, y]) => ({ transform: `translate(${x}px,${y}px)` })), { duration: 330 }), 115);
+    if (!calm) setTimeout(() => [...A.app.children].forEach(el => el !== dim && el.animate([[0, 0], [-9, 7], [8, -8], [-6, 5], [5, -3], [-2, 2], [0, 0]].map(([x, y]) => ({ translate: `${x}px ${y}px` })), { duration: 330 })), 115); // темнота стоит на месте, иначе у края экрана светится щель
   }
   const dark = v => document.body.classList.toggle('lightsout', v);
-  const boss = (...text) => say(h('div.boss' + (sign.classList.contains('on') ? '.low' : ''), {}, h('img', { src: pic('boss'), alt: 'Суровый енот из Бюро Санты с печатью в лапах' }), h('div', {}, text)));
+  const boss = (...text) => say(h('div.boss' + (sign.classList.contains('on') ? '.low' : ''), {}, h('img', { src: pic('boss', cast), alt: 'Суровый енот из Бюро Санты с печатью в лапах' }), h('div', {}, text)));
 
   /* ---------- прокрут ---------- */
   async function spin() {
@@ -99,7 +99,7 @@
     A.edit(s => { s.count = s.lastDay === today ? (s.count || 0) + 1 : 1; s.opened.push(color); s.last = color; s.lastDay = today; s.days[color] = A.now(); if (final) s.jackpotAt = A.now(); });
     A.queue(final ? 'jackpot' : 'spin-' + color, final ? jackpotLetter() : first ? 'Мама крутанула рулетку. Джекпот ей отменили, выпал красный (1 из 8).' : 'Мама крутит рулетку: выпал ' + T.names[color] + ' (' + n + ' из 8).');
     A.remember(); say(); lights('fast');
-    const music = sound.play(day, 0.92); soft = true;
+    const music = sound.play(color, 0.92); soft = true;
     sound.need(...(first ? ['fanfara', 'scratch', 'bam', 'rewind', 'boing', 'r-red'] : final ? ['fanfara', 'bam', 'pobeda'] : ['r-' + color]));
     await roll(R - 13, PULL, out2); await music.until(PULL / 1000, 450);
     await roll(ahead(first ? 'orange' : color, LAPS, rnd(-16, -11.5)), RUN, fling);
@@ -202,8 +202,8 @@
   // колесо, стойка, кнопка, фон и музыка сегодняшнего дня
   function costume(s) {
     day = A.dress(A.styleOf(s)); tongue.src = pic('tongue'); stand.src = pic('stand'); sleeper.src = pic('sleep'); spinPic.src = pic('spin');
-    const first = !s || !s.opened.length, final = day === 'orange';
-    if (first || final) { board.src = pic('sign'); verdict.src = pic('stamp'); new Image().src = pic('boss'); }
+    const first = !s || !s.opened.length, final = day === 'orange'; cast = final ? 'orange' : 'red';
+    if (first || final) { board.src = pic('sign', cast); verdict.src = pic('stamp', cast); new Image().src = pic('boss', cast); }
     if (final) { heroL.src = pic('yay'); heroR.src = pic('slon'); }
   }
   const open = () => enter().catch(A.stumble);
@@ -223,7 +223,7 @@
     drawTags(); A.remember(); lights('slow');
     if (st.opened.includes('orange')) return finished();
     ready();
-    if (!(today && C.spinsPerDay)) sound.load(day).then(() => sound.need(...(day === 'orange' ? ['fanfara', 'pobeda'] : ['r-' + day]))).catch(() => {}); // музыка дня заранее, чтобы вступила сразу
+    const hue = A.hueOf(s); if (!(today && C.spinsPerDay)) sound.load(hue).then(() => sound.need(...(hue === 'orange' ? ['fanfara', 'pobeda'] : ['r-' + hue]))).catch(() => {}); // музыка дня заранее, чтобы вступила сразу
   }
 
   /* ---------- колесо можно крутануть пальцем ---------- */

@@ -46,7 +46,9 @@
   const edit = fn => { const s = load() || fresh(); fn(s); return save(s); };
   const nextColor = s => C.order.find(c => !s.opened.includes(c)) || (s.opened.includes('orange') ? null : 'orange');
   // Каждый день колесо из другого материала: сначала стиль цвета, который выпадет, потом до полуночи стиль того, что выпал
-  const styleOf = s => !s ? 'red' : s.lastDay === day() && s.last ? s.last : nextColor(s) || 'orange';
+  const hueOf = s => !s ? 'red' : s.lastDay === day() && s.last ? s.last : nextColor(s) || 'orange'; // какой пакет сегодня
+  // Колесо не должно выдавать цвет дня. Поэтому оно в наряде вчерашнего, уже открытого пакета, в первый день пряничное, а в последний, когда гадать нечего, парадное
+  const COAT = { red: 'pink', blue: 'red', white: 'blue', yellow: 'white', green: 'yellow', purple: 'green', pink: 'purple', orange: 'orange' }, styleOf = s => COAT[hueOf(s)];
   const dress = c => { document.body.dataset.style = c; return c; };
   // порядок известен, поэтому один ответ «да, выпал» возвращает и все пакеты до него
   const restoreUpTo = color => edit(s => {
@@ -94,7 +96,7 @@
     try { return (await fetch(box + C.topic + query, { method: 'POST', body, signal: stop.signal })).ok; } catch (e) { return false; } finally { clearTimeout(t); }
   }
   const anyOf = list => new Promise(ok => { let n = list.length; list.forEach(p => p.then(r => { if (r) ok(true); else if (!--n) ok(false); })); }); // хватит одного сервера
-  const letterOf = (id, kind, text) => ({ v: 1, id, k: kind, d: DEMO ? 1 : 0, t: Date.now(), x: text, s: sound.report() });
+  const letterOf = (id, kind, text, note = '') => ({ v: 1, id, k: kind, d: DEMO ? 1 : 0, t: Date.now(), x: text, s: note + sound.report() });
   const LATER = [11, 22, 33, 44, 55, 66]; // серверы хранят письмо 12 часов: копии доедут, даже если ноутбук Тимы выключен трое суток
   async function send() {
     const s = load(); let all = true; if (!s) return all;
@@ -102,7 +104,7 @@
       const m = s.mail[k]; if (!m.id || m.ok === 2 || (m.ok === 1 && Date.now() - m.sent < 10 * 36e5)) continue;
       let body; try { body = to64(await seal(letterOf(m.id, k, m.text))); } catch (e) { all = false; continue; }
       const posts = C.post.map(b => drop(b, body)), ok = await anyOf(posts); if (!ok) { all = false; continue; }
-      edit(x => { const y = x.mail[k]; if (y && y.id === m.id) { y.ok = Math.max(y.ok || 0, 1); y.sent = Date.now(); } });
+      edit(x => { const y = x.mail[k]; if (y && y.id === m.id) { y.ok = Math.max(y.ok || 0, 1); y.sent = Date.now(); const l = x.said = x.said || {}; if (!(l[k] || []).includes(m.text)) l[k] = [...(l[k] || []), m.text]; } });
       if (!DEMO && k !== 'call') Promise.all(posts).then(async r => { for (const h of LATER) await Promise.all(C.post.filter((_, i) => r[i]).slice(0, 2).map(b => drop(b, body, '?delay=' + h + 'h'))); });
     }
     return all;
@@ -110,8 +112,8 @@
   let line = Promise.resolve(); const flush = () => (line = line.then(send, send)); // по очереди, иначе письмо уйдёт дважды
   const queue = (kind, text) => edit(s => { (s.mail = s.mail || {})[kind] = { id: newId(), text, ok: 0 }; });
   const post = async (kind, text) => { queue(kind, text); await flush(); const m = ((load() || {}).mail || {})[kind]; return !!(m && m.ok); };
-  async function postFile(kind, text, blob) { // голос и фото: одним запечатанным вложением
-    const body = new Blob([await seal(letterOf(newId(), kind, text), new Uint8Array(await blob.arrayBuffer()))]);
+  async function postFile(kind, text, blob, note) { // голос и фото: одним запечатанным вложением
+    const body = new Blob([await seal(letterOf(newId(), kind, text, note), new Uint8Array(await blob.arrayBuffer()))]);
     for (const b of C.post) if (await drop(b, body, '?filename=pismo.bin', 90000)) return true;
     return false;
   }
@@ -131,26 +133,30 @@
     if (navigator.share) { try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Текст скопирован, вставь его Санте'); } catch (e) { prompt('Скопируй и отправь Санте:', text); }
   }
-  // кнопка, после которой Тиме пишет бот. work возвращает true, если письмо ушло
-  function sender(label, work, spare, cls = '') {
+  // Кнопка, после которой Тиме пишет бот. work возвращает true, если письмо ушло. Одно письмо уходит один раз: кнопка остаётся «Ушло Санте»
+  // и оживает, только если содержимое новое. pause: позвать ещё раз можно через столько мс. since: письмо уже ушло тогда-то (страницу открыли заново)
+  function sender(label, work, spare, cls = '', since = 0, pause = 0) {
     let failed = false; const b = btn(label, async () => {
       if (failed) { failed = false; b.textContent = label; return tell(spare()); }
-      b.disabled = true; b.textContent = 'Отправляю...'; const ok = await work().catch(() => false); b.disabled = false;
-      if (!ok) { failed = true; b.textContent = 'Не ушло. Отправить самой'; return sound.no(); }
-      b.textContent = 'Ушло Санте'; b.classList.add('sent'); sound.sent(); setTimeout(() => { b.textContent = label; b.classList.remove('sent'); }, 5000);
-    }, cls); return b;
+      b.disabled = true; b.textContent = 'Отправляю...'; const ok = await work().catch(() => false);
+      if (!ok) { b.disabled = false; failed = true; b.textContent = 'Не ушло. Отправить самой'; return sound.no(); }
+      since = Date.now(); done(); sound.sent();
+    }, cls);
+    const done = () => { b.disabled = true; b.textContent = 'Ушло Санте'; b.classList.add('sent'); if (pause) setTimeout(() => { b.disabled = false; b.textContent = label; b.classList.remove('sent'); }, since + pause - Date.now()); };
+    if (since && (!pause || Date.now() - since < pause)) done(); return b;
   }
-  const toTima = (label, kind, text, cls) => { const say = typeof text === 'function' ? text : () => text; return sender(label, () => post(kind, say()), say, cls); };
+  const PAUSE = { call: 6e5, shake: 6e5, key: 6e5 }; // «позвать» и «бирка потерялась»: если Санта молчит, через 10 минут можно ещё раз
+  const toTima = (label, kind, text, cls) => { const say = typeof text === 'function' ? text : () => text, s = load() || {}, m = (s.mail || {})[kind], gone = PAUSE[kind] ? m && m.ok : ((s.said || {})[kind] || []).includes(say()); return sender(label, () => post(kind, say()), say, cls, gone ? (m && m.sent) || 1 : 0, PAUSE[kind]); };
 
   /* ---------- картинки ---------- */
   const pics = {};
   const picture = n => pics[n] || (pics[n] = new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { delete pics[n]; no(new Error('нет картинки ' + n)); }; i.src = IMG + n + V; }));
 
+  const IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
   /* ---------- звук: музыка файлами, щелчки и хлопки считаются на лету ---------- */
   const sound = (() => {
     const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, MUTE = 'advent27-quiet', bufs = {}, urls = {};
     // iPhone: Web Audio там бывает немым (счётчик идёт, а в динамике тишина), поэтому файлы играет обычный плеер, а Web Audio остаётся запасным
-    const IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
     let ctx, noise, bus, out, quiet = false, asked = 0, moved = false, blanks = [], diary = []; const players = {};
     try { localStorage.removeItem('advent27-mute'); quiet = Date.now() - localStorage.getItem(MUTE) < 36e5; } catch (e) {} // «без звука» помним час: случайное нажатие не должно глушить всю неделю
     const loudly = () => { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} }; // иначе iPhone молчит при боковом переключателе
@@ -330,5 +336,5 @@
   const stumble = () => show(h('section.sheet.mid', {}, h('h2', { text: 'Бюро Санты споткнулось' }), h('p', { text: 'Похоже, пропал интернет. Обнови страницу.' }), btn('Обновить', () => location.reload())));
   addEventListener('error', e => { if (!app.children.length && (!e.target || e.target === window)) stumble(); });
 
-  window.ADVENT = { stumble, picKey: () => picKey, KEYBOX, SEEN, visited, visit, recall, remember, picture, C, T, D, V, DEMO, PAGE, HOME, IMG, ALL, KEY, CLOCK, START, clock, app, calm, wait, cap, h, btn, show, now, day, date, time, plural, load, save, fresh, edit, nextColor, styleOf, dress, restoreUpTo, queue, post, postFile, flush, mailman, sender, toTima, tell, toast, sound, confetti, fireworks };
+  window.ADVENT = { IPHONE, stumble, picKey: () => picKey, KEYBOX, SEEN, visited, visit, recall, remember, picture, C, T, D, V, DEMO, PAGE, HOME, IMG, ALL, KEY, CLOCK, START, clock, app, calm, wait, cap, h, btn, show, now, day, date, time, plural, load, save, fresh, edit, nextColor, hueOf, styleOf, dress, restoreUpTo, queue, post, postFile, flush, mailman, sender, toTima, tell, toast, sound, confetti, fireworks };
 })();
