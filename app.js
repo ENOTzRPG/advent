@@ -99,7 +99,7 @@
   }
   async function tell(text) {
     if (C.telegram) { location.href = 'https://t.me/' + C.telegram + '?text=' + encodeURIComponent(text); return; }
-    if (navigator.share) { try { await navigator.share({ text }); } catch (e) {} return; }
+    if (navigator.share) { try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(text); toast('Текст скопирован, вставь его Тиме'); } catch (e) { prompt('Скопируй и отправь Тиме:', text); }
   }
 
@@ -118,7 +118,7 @@
         noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
         const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
-      if (ctx.state !== 'running') ctx.resume();
+      if (ctx.state !== 'running') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
     };
     const env = (g, at, a, len, v) => { g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + a); g.gain.exponentialRampToValueAtTime(0.0001, at + len); };
     const tone = (f, d, len, v, type = 'sine', to) => {
@@ -131,17 +131,32 @@
       s.buffer = noise; b.type = type; b.frequency.value = f; b.Q.value = q; env(g, at, 0.004, len, v);
       s.connect(b).connect(g).connect(bus); s.start(at, Math.random() * 0.5, len + 0.05);
     };
-    const bell = (f, d, v = 0.12) => { tone(f, d, 1.3, v); tone(f * 2.76, d, 0.7, v * 0.35); tone(f * 5.4, d, 0.35, v * 0.16); };
+    const bell = (f, d, v = 0.2) => { tone(f, d, 1.3, v); tone(f * 2.76, d, 0.7, v * 0.35); tone(f * 5.4, d, 0.35, v * 0.16); };
+    // динамик телефона не слышит ниже 300 Гц, поэтому всё держится на 500–5000
+    const squeak = (f0, f1, len, v, res) => {
+      if (!ctx) return; const o = ctx.createOscillator(), b = ctx.createBiquadFilter(), g = ctx.createGain(), at = ctx.currentTime;
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, at); o.frequency.linearRampToValueAtTime(f1, at + len * 0.6); o.frequency.linearRampToValueAtTime(f0 * 0.8, at + len);
+      b.type = 'bandpass'; b.frequency.value = res; b.Q.value = 5; env(g, at, 0.03, len, v); o.connect(b).connect(g).connect(bus); o.start(at); o.stop(at + len + 0.02);
+    };
+    const live = () => ctx && ctx.state === 'running'; // щелчков много: если звук спит, не копим их в кучу
     return {
       on,
-      tick: v => { hiss(0, 0.035, 0.10 + 0.16 * v, 2300, 3); tone(820, 0, 0.03, 0.03 + 0.05 * v, 'triangle', 420); },
-      creak: () => { tone(96 + Math.random() * 40, 0, 0.16, 0.05, 'sawtooth', 70); hiss(0, 0.12, 0.05, 620, 9); },
-      jackpot: () => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => bell(f, i * 0.11)); [1047, 1319, 1568, 2093].forEach((f, i) => bell(f, 0.9 + i * 0.09, 0.09)); for (let i = 0; i < 16; i++) hiss(0.2 + i * 0.13, 0.07, 0.035, 7200, 2); },
-      oops: () => { tone(330, 0, 0.5, 0.12, 'triangle', 160); tone(247, 0.32, 0.8, 0.12, 'triangle', 82); },
-      result: () => { bell(784, 0); bell(1175, 0.13); },
-      stamp: () => { hiss(0, 0.12, 0.5, 170, 0.8, 'lowpass'); tone(110, 0, 0.12, 0.25, 'sine', 55); },
-      flip: () => hiss(0, 0.22, 0.09, 1500, 0.6),
-      no: () => { tone(196, 0, 0.16, 0.09, 'triangle'); tone(156, 0.17, 0.24, 0.09, 'triangle'); },
+      tick: v => { if (!live()) return; hiss(0, 0.03, 1.8 + 2.2 * v, 1900, 1.1); tone(980, 0, 0.028, 0.22 + 0.2 * v, 'triangle', 520); },
+      ice: () => { if (!live()) return; const f = 2600 + Math.random() * 2600; tone(f, 0, 0.07, 0.3, 'triangle', f * 0.94); hiss(0, 0.05, 4, f, 3); },
+      creak: () => { squeak(64 + Math.random() * 20, 118 + Math.random() * 40, 0.42, 3, 760 + Math.random() * 300); },
+      jackpot: () => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => bell(f, i * 0.11)); [1047, 1319, 1568, 2093].forEach((f, i) => bell(f, 0.9 + i * 0.09, 0.16)); for (let i = 0; i < 16; i++) hiss(0.2 + i * 0.13, 0.07, 0.5, 7200, 2); },
+      oops: () => { tone(740, 0, 0.45, 0.3, 'triangle', 370); tone(494, 0.32, 0.8, 0.32, 'triangle', 165); },
+      result: () => { bell(784, 0, 0.26); bell(1175, 0.13, 0.26); },
+      stamp: () => { hiss(0, 0.09, 5.5, 620, 0.7, 'lowpass'); hiss(0, 0.03, 3.6, 2200, 0.9); tone(260, 0, 0.12, 0.7, 'triangle', 110); },
+      flip: () => { hiss(0, 0.16, 0.5, 3000, 0.7); hiss(0.11, 0.12, 0.4, 4200, 0.8); },
+      // музыкальная шкатулка: «В лесу родилась ёлочка», музыка Леонида Бекмана, 1905. Верхняя строка мелодия, нижняя аккорды
+      carol: () => {
+        const N = { G: 784, A: 880, C: 1047, D: 1175, E: 1319, F: 1397, H: 1568, c: 523, e: 659, g: 392, b: 494, f: 349, a: 440 }, beat = 0.31;
+        [...'GEEDECGGGEEFDH..GAAFFEDCGEEDEC..'].forEach((n, i) => N[n] && bell(N[n], 0.35 + i * beat, 0.24));
+        [...'.c.b.c.e.c.b.c.e.f.a.g.c.c.b.ceG'].forEach((n, i) => N[n] && bell(N[n], 0.35 + i * beat, 0.09));
+        return 350 + 32 * beat * 1000;
+      },
+      no: () => { tone(392, 0, 0.15, 0.3, 'triangle', 370); tone(311, 0.17, 0.26, 0.3, 'triangle', 280); },
     };
   })();
   addEventListener('pointerdown', sound.on, { passive: true });
@@ -150,7 +165,8 @@
   /* ---------- снег ---------- */
   (function snow() {
     const c = document.getElementById('snow'); if (!c) return;
-    const g = c.getContext('2d'); let W, H, f = [], last = 0, k = Math.min(2, devicePixelRatio || 1);
+    const g = c.getContext('2d'); let W, H, f = [], last = 0, raf = 0, k = Math.min(2, devicePixelRatio || 1);
+    const loop = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); }; // один цикл, сколько бы раз вкладку ни сворачивали
     const flake = top => ({ x: Math.random() * W, y: top ? -8 : Math.random() * H, r: 0.8 + Math.random() * 2.6, v: 14 + Math.random() * 34, s: Math.random() * 6.3 });
     const size = () => { W = innerWidth; H = innerHeight; c.width = W * k; c.height = H * k; g.scale(k, k); f = Array.from({ length: Math.min(80, W * H / 5200 | 0) }, () => flake()); };
     const draw = t => {
@@ -160,11 +176,11 @@
         if (p.y > H + 6) Object.assign(p, flake(true));
         g.globalAlpha = 0.28 + p.r * 0.2; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 6.3); g.fill();
       }
-      if (!calm && !document.hidden) requestAnimationFrame(draw);
+      if (!calm && !document.hidden) loop();
     };
     size(); let w = W; addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; size(); } });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); requestAnimationFrame(draw); } });
-    requestAnimationFrame(t => { last = t; draw(t); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { last = performance.now(); loop(); } });
+    last = performance.now(); loop();
   })();
 
   /* ---------- конфетти ---------- */

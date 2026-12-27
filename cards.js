@@ -60,7 +60,7 @@
     green() {
       const num = h('b.count', { text: '10' }), go = btn('Трясти', async () => {
         go.disabled = true; const card = document.querySelector('.back'); card.classList.add('shake'); const end = Date.now() + 10000; let left;
-        while ((left = end - Date.now()) > 0) { num.textContent = Math.ceil(left / 1000); sound.tick(Math.random()); await wait(110 + Math.random() * 60); }
+        while ((left = end - Date.now()) > 0) { num.textContent = Math.ceil(left / 1000); sound.ice(); await wait(110 + Math.random() * 60); }
         card.classList.remove('shake'); num.textContent = '0'; sound.result(); go.textContent = 'Хватит, оно поняло'; setTimeout(() => { go.disabled = false; go.textContent = 'Трясти ещё'; num.textContent = '10'; }, 3500);
       });
       return [h('ol', {}, h('li', { text: X.steps[0] }), h('li', {}, h('span', { text: X.steps[1] }), h('div.shaker', {}, num, go)), h('li', { text: X.steps[2] })), h('p.warn', { text: X.warning }), btn('Позвать Тиму смотреть', () => A.tell('Лимонад готов. Звони, покажу.'))];
@@ -136,6 +136,7 @@
     if (A.now() >= end) return choose('late');
     const clock = h('div.clock.small', { role: 'timer' }), want = h('input', { type: 'text', maxlength: 160, placeholder: 'Что именно?', 'aria-label': 'Что именно?', autocomplete: 'off', enterkeyhint: 'done' }); let pick = null;
     const send = btn('Отправить в бюро', () => { if (pick === 'thing' && !want.value.trim()) return nudge(want); choose(pick, want.value.trim()); }); send.hidden = true; want.hidden = true;
+    want.addEventListener('keydown', e => { if (e.key === 'Enter') want.blur(); }); // «Готово» на клавиатуре прячет её и открывает кнопку
     const opt = (id, text) => h('button.option', { type: 'button', 'aria-pressed': 'false', text, on: { click: e => { pick = id; sound.flip(); for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', b === e.currentTarget); want.hidden = id !== 'thing'; send.hidden = false; if (id === 'thing') want.focus(); else want.blur(); } } });
     A.show(h('div.cardpage', {}, home(), h('section.coupon', {}, h('h1', { text: 'Купон' }), h('p', { text: 'Выбери одно.' }), h('div.options', {}, opt('thing', 'Хочу вещь до 70 рублей'), opt('massage', 'Хочу массаж')), want, send, h('hr'), h('p', { text: 'Не выберешь, и бюро само закажет массаж. Осталось:' }), clock)));
     const tick = () => { const left = Math.ceil((end - A.now()) / 1000); if (left <= 0) { clearInterval(t); if (!A.load().choice) choose('late'); return; } clock.textContent = pad(left / 3600 | 0) + ':' + pad(left % 3600 / 60 | 0) + ':' + pad(left % 60); };
@@ -172,11 +173,11 @@
     }), home('.quiet'));
     A.edit(s => { s.data.seen = 1; });
     A.show(h('div.last', {}, view, foot));
-    sound.result();
+    const ms = sound.carol();
     if (calm) { foot.classList.add('on'); return; }
     // сначала только слон и енот в снегу, потом камера отъезжает к тем, кто стоит рядом в той же позе
-    await img.animate([{ transform: 'scale(2.35)', opacity: 0 }, { transform: 'scale(2.35)', opacity: 1, offset: 0.14 }, { transform: 'scale(2.28)', offset: 0.42, easing: 'cubic-bezier(.45,0,.2,1)' }, { transform: 'scale(1)', opacity: 1 }], { duration: 7800, easing: 'linear' }).finished.catch(() => {});
-    foot.classList.add('on'); sound.jackpot(); A.confetti(90);
+    await img.animate([{ transform: 'scale(2.35)', opacity: 0 }, { transform: 'scale(2.35)', opacity: 1, offset: 0.1 }, { transform: 'scale(2.26)', offset: 0.5, easing: 'cubic-bezier(.45,0,.2,1)' }, { transform: 'scale(1)', opacity: 1, offset: 0.94 }, { transform: 'scale(1)', opacity: 1 }], { duration: ms, easing: 'linear' }).finished.catch(() => {});
+    foot.classList.add('on'); A.confetti(90);
   }
 
   /* ---------- вход ---------- */

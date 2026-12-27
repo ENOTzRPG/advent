@@ -130,7 +130,7 @@
       } else { // тянет изо всех сил, а колесо стоит
         for (const v of [-5, -7, -3]) { sound.creak(); await rock(v, 800, hold, 1.5); }
         await raccoonOut(); await signUp(); A.confetti(170); sound.jackpot();
-        return jackpot(await letter);
+        return jackpot(letter);
       }
     }
     lights('slow'); result(color, true); busy = false;
@@ -147,10 +147,11 @@
     drawTags(loud);
     say(tagOf(color), h('p.big', { text: 'Открывай ' + T.names[color] + ' пакет' }), go('Показать открытку', color + '/'));
   }
-  function jackpot(sent, quiet) {
-    busy = false; drawTags(!quiet);
+  function jackpot(sent, quiet) { // sent: да, нет или письмо ещё в пути; маму ждать почту не заставляем
+    busy = false; drawTags(!quiet); const tellHim = btn('Рассказать Тиме', () => A.tell('Тим, мне выпал ДЖЕКПОТ! Открываю оранжевый пакет.')); tellHim.hidden = true;
+    Promise.resolve(sent).then(ok => { tellHim.hidden = !!ok; });
     say(h('div.bigtag', { 'data-c': 'orange', text: 'Джекпот!' }), h('p.big', { text: 'Настоящий. Открывай оранжевый пакет' }), h('p', { text: 'Сначала письмо. Потом переверни бирку.' }),
-      sent ? null : btn('Рассказать Тиме', () => A.tell('Тим, мне выпал ДЖЕКПОТ! Открываю оранжевый пакет.')),
+      tellHim,
       h('a.quiet', { href: 'orange/', text: 'Бирка не читается' }));
   }
   function refuse() {
