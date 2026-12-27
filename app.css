@@ -15,7 +15,7 @@ body[data-page=green] { --c: #34703f; --deep: #22502b; } body[data-page=purple] 
 
 * { box-sizing: border-box; margin: 0; }
 html { background: var(--night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { font: 21px/1.36 var(--hand); color: var(--cream); min-height: 100vh; min-height: 100svh; overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+body { font: 21px/1.36 var(--hand); color: var(--cream); min-height: 100vh; min-height: 100svh; overflow-x: hidden; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .sky { position: fixed; left: 0; right: 0; top: 0; height: 100vh; height: 100lvh; z-index: -2; background: linear-gradient(rgba(18, 35, 63, 0) 52%, rgba(18, 35, 63, .42) 74%), url(img/night.webp) 50% 100% / cover no-repeat var(--night); }
 body[data-page=wheel] .sky { --h: 148vh; --h: max(148lvh, 172vw); height: var(--h); top: calc(env(safe-area-inset-top) + 34px + var(--d) * 1.02 - var(--h) * .6); background: url(img/night.webp) 50% 100% / cover no-repeat var(--night); }
 #snow { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }

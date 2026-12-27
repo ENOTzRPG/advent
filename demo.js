@@ -5,7 +5,7 @@
   const { h, C, T, ALL, START, HOME, cap } = A;
   const jump = t => { try { localStorage.setItem(A.CLOCK, t - Date.now()); } catch (e) {} };
   const reload = () => { location.href = location.pathname; }, wheel = () => { location.href = HOME; };
-  const wipe = () => { try { localStorage.removeItem(A.KEY); } catch (e) {} };
+  const wipe = () => { try { localStorage.removeItem(A.KEY); localStorage.removeItem(A.SEEN); } catch (e) {} };
   const MIN = 6e4, DAY = 864e5;
   const fill = n => { const s = A.fresh(); s.opened = ALL.slice(0, n); s.last = s.opened[n - 1] || null; s.opened.forEach((c, i) => { s.days[c] = START + i * DAY; }); s.lastDay = n ? A.day(START + (n - 1) * DAY) : null; A.save(s); jump(START + n * DAY + 5 * MIN); };
   const act = (text, f) => h('button', { type: 'button', text, on: { click: f } });

@@ -218,7 +218,8 @@
     if (busy) return; clearInterval(timer); shownDay = A.day(); fx.classList.remove('on'); sign.classList.remove('on');
     const early = A.now() < START; if (!early) A.recall();
     const s = A.load();
-    if (!early && !s && A.day() !== A.day(START)) return whoAreYou();
+    if (!early && !s && !A.visited() && A.day() !== A.day(START)) return whoAreYou();
+    A.visit(); // только когда увидела само колесо: вопрос без ответа повторится
     const st = s || A.fresh(), today = st.lastDay === A.day();
     stage.classList.add('loading');
     A.show(h('h1', { text: 'Адвент-календарь 2.0' }), stage, panel, tags, early ? null : h('button.quiet', { type: 'button', text: 'Бюро что-то перепутало', on: { click: () => { if (!busy) whatOpened(); } } }), fx);

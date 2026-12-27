@@ -46,7 +46,7 @@
     white() {
       const listen = btn('Как это звучит', () => {
         const S = window.speechSynthesis; if (!S || !window.SpeechSynthesisUtterance) return A.toast('птАще млЕчко');
-        const u = new SpeechSynthesisUtterance('Ptasie Mleczko'); u.lang = 'pl-PL'; u.rate = 0.75; const v = S.getVoices().find(x => /^pl/i.test(x.lang)); if (v) u.voice = v; S.cancel(); S.speak(u);
+        const u = new SpeechSynthesisUtterance('Ptasie Mleczko'); u.lang = 'pl-PL'; u.rate = 0.75; const v = S.getVoices().find(x => /^pl/i.test(x.lang)); if (v) u.voice = v; if (S.speaking || S.pending) S.cancel(); S.speak(u);
       }, '.line');
       return [h('p.say-it', { text: 'птАще млЕчко' }), listen, btn('Прислать голосовое', () => A.tell('Тим, сейчас пришлю голосовое на польском. Сядь.'))];
     },

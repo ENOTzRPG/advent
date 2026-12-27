@@ -51,6 +51,9 @@
     if (color === 'orange' && !s.jackpotAt) s.jackpotAt = now();
   });
 
+  // отметка «этот браузер уже был здесь»: смотрела отсчёт 31-го, пришла 3-го — это не потерянная память, вопросов не задаём
+  const SEEN = KEY + '-seen', visited = () => { try { return !!localStorage.getItem(SEEN); } catch (e) { return false; } }, visit = () => { try { localStorage.setItem(SEEN, '1'); } catch (e) {} };
+
   /* ---------- ключ от рисунка и запасная память в адресе ---------- */
   // Рисунок лежит зашифрованным, ключ напечатан только в QR на оранжевой бирке: /orange/#КЛЮЧ
   const hash = location.hash.slice(1), KEYBOX = KEY + '-key';
@@ -205,5 +208,5 @@
   const stumble = () => show(h('section.sheet.mid', {}, h('h2', { text: 'Бюро споткнулось' }), h('p', { text: 'Похоже, пропал интернет. Обнови страницу.' }), btn('Обновить', () => location.reload())));
   addEventListener('error', e => { if (!app.children.length && (!e.target || e.target === window)) stumble(); });
 
-  window.ADVENT = { stumble, picKey: () => picKey, KEYBOX, recall, remember, picture, C, T, D, DEMO, PAGE, HOME, IMG, ALL, KEY, CLOCK, START, clock, app, calm, wait, cap, h, btn, show, now, day, date, time, plural, load, save, fresh, edit, nextColor, restoreUpTo, mail, flush, tell, toast, sound, confetti };
+  window.ADVENT = { stumble, picKey: () => picKey, KEYBOX, SEEN, visited, visit, recall, remember, picture, C, T, D, DEMO, PAGE, HOME, IMG, ALL, KEY, CLOCK, START, clock, app, calm, wait, cap, h, btn, show, now, day, date, time, plural, load, save, fresh, edit, nextColor, restoreUpTo, mail, flush, tell, toast, sound, confetti };
 })();
