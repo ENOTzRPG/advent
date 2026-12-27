@@ -214,7 +214,7 @@
     if (calm) { foot.classList.add('on'); return; }
     // сначала только две игрушки на ветке, потом камера отъезжает, и рядом стоят те, кто в таких же шарфах
     await img.animate([{ transform: 'scale(4.2)', opacity: 0 }, { transform: 'scale(4.2)', opacity: 1, offset: 0.1 }, { transform: 'scale(4)', offset: 0.42, easing: 'cubic-bezier(.45,0,.2,1)' }, { transform: 'scale(1)', opacity: 1 }], { duration: 10400, easing: 'linear' }).finished.catch(() => {});
-    foot.classList.add('on'); A.confetti(90); A.fireworks(5200, 620, 0.25);
+    foot.classList.add('on'); A.confetti(90); A.fireworks(5200, 480, 0.25, true);
   }
 
   /* ---------- вход ---------- */

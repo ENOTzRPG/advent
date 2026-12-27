@@ -254,14 +254,14 @@
 
   /* ---------- салют ---------- */
   // Ракеты взлетают и рвутся шарами, кольцами и золотой ивой. cut() гасит всё разом, как будто выдернули вилку
-  function fireworks(ms = 9000, gap = 430, loud = 1) {
+  function fireworks(ms = 9000, gap = 430, loud = 1, low = false) { // low: за страницей и у нижнего края, чтобы искры не летели по лицам
     if (calm) return { cut() {} };
-    const c = h('canvas.fireworks'), g = c.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight, U = Math.min(W, 520) / 390;
+    const c = h('canvas.fireworks' + (low ? '.low' : '')), g = c.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight, U = Math.min(W, 520) / 390;
     c.width = W * k; c.height = H * k; g.scale(k, k); g.lineCap = 'round'; document.body.append(c);
     const COL = [['#ffd36b', '#fff2c4'], ['#ff5a4d', '#ffd0a8'], ['#6fe08a', '#e8ffd0'], ['#6fb8ff', '#e4f4ff'], ['#c58bff', '#f4dcff'], ['#ff9ac4', '#ffe9f2'], ['#ff9a3d', '#ffe2ae']];
     const ups = [], bits = []; let last = 0, t0 = 0, next = 0, n = 0, dead = 0;
     const R = (a, b) => a + Math.random() * (b - a);
-    const launch = () => { const x = R(0.14, 0.86) * W, y = (n % 3 === 2 ? R(0.52, 0.74) : R(0.09, 0.42)) * H, t = R(0.55, 0.85); n++; ups.push({ x0: x + R(-40, 40), x, y, t, p: 0, c: COL[(n * 3 + (Math.random() * 2 | 0)) % COL.length], kind: n % 4 === 0 ? 'willow' : n % 3 === 0 ? 'ring' : 'ball', px: x, py: H }); sound.rocket(t, loud); };
+    const launch = () => { const x = R(0.14, 0.86) * W, y = (low ? R(0.70, 0.9) : n % 3 === 2 ? R(0.52, 0.74) : R(0.09, 0.42)) * H, t = R(0.55, 0.85); n++; ups.push({ x0: x + R(-40, 40), x, y, t, p: 0, c: COL[(n * 3 + (Math.random() * 2 | 0)) % COL.length], kind: n % 4 === 0 ? 'willow' : n % 3 === 0 ? 'ring' : 'ball', px: x, py: H }); sound.rocket(t, loud); };
     const bang = r => {
       const w = r.kind === 'willow', m = w ? 84 : r.kind === 'ring' ? 54 : 104, v0 = (w ? 190 : r.kind === 'ring' ? 290 : 320) * U, tilt = R(0.45, 1), turn = R(0, 3);
       for (let i = 0; i < m; i++) {
