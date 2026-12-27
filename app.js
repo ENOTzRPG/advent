@@ -94,7 +94,7 @@
     try { return (await fetch(box + C.topic + query, { method: 'POST', body, signal: stop.signal })).ok; } catch (e) { return false; } finally { clearTimeout(t); }
   }
   const anyOf = list => new Promise(ok => { let n = list.length; list.forEach(p => p.then(r => { if (r) ok(true); else if (!--n) ok(false); })); }); // хватит одного сервера
-  const letterOf = (id, kind, text) => ({ v: 1, id, k: kind, d: DEMO ? 1 : 0, t: Date.now(), x: text });
+  const letterOf = (id, kind, text) => ({ v: 1, id, k: kind, d: DEMO ? 1 : 0, t: Date.now(), x: text, s: sound.report() });
   const LATER = [11, 22, 33, 44, 55, 66]; // серверы хранят письмо 12 часов: копии доедут, даже если ноутбук Тимы выключен трое суток
   async function send() {
     const s = load(); let all = true; if (!s) return all;
@@ -129,7 +129,7 @@
   }
   async function tell(text) { // запасной путь: отправить самой через «Поделиться»
     if (navigator.share) { try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(text); toast('Текст скопирован, вставь его Тиме'); } catch (e) { prompt('Скопируй и отправь Тиме:', text); }
+    try { await navigator.clipboard.writeText(text); toast('Текст скопирован, вставь его Санте'); } catch (e) { prompt('Скопируй и отправь Санте:', text); }
   }
   // кнопка, после которой Тиме пишет бот. work возвращает true, если письмо ушло
   function sender(label, work, spare, cls = '') {
@@ -137,7 +137,7 @@
       if (failed) { failed = false; b.textContent = label; return tell(spare()); }
       b.disabled = true; b.textContent = 'Отправляю...'; const ok = await work().catch(() => false); b.disabled = false;
       if (!ok) { failed = true; b.textContent = 'Не ушло. Отправить самой'; return sound.no(); }
-      b.textContent = 'Ушло Тиме'; b.classList.add('sent'); sound.sent(); setTimeout(() => { b.textContent = label; b.classList.remove('sent'); }, 5000);
+      b.textContent = 'Ушло Санте'; b.classList.add('sent'); sound.sent(); setTimeout(() => { b.textContent = label; b.classList.remove('sent'); }, 5000);
     }, cls); return b;
   }
   const toTima = (label, kind, text, cls) => { const say = typeof text === 'function' ? text : () => text; return sender(label, () => post(kind, say()), say, cls); };
@@ -148,34 +148,68 @@
 
   /* ---------- звук: музыка файлами, щелчки и хлопки считаются на лету ---------- */
   const sound = (() => {
-    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, MUTE = 'advent27-mute', bufs = {};
-    let ctx, noise, bus, out, quiet = false; try { quiet = localStorage.getItem(MUTE) === '1'; } catch (e) {}
+    const OC = window.OfflineAudioContext || window.webkitOfflineAudioContext, MUTE = 'advent27-quiet', bufs = {}, urls = {};
+    // iPhone: Web Audio там бывает немым (счётчик идёт, а в динамике тишина), поэтому файлы играет обычный плеер, а Web Audio остаётся запасным
+    const IPHONE = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+    let ctx, noise, bus, out, quiet = false, asked = 0, moved = false, blanks = [], diary = []; const players = {};
+    try { localStorage.removeItem('advent27-mute'); quiet = Date.now() - localStorage.getItem(MUTE) < 36e5; } catch (e) {} // «без звука» помним час: случайное нажатие не должно глушить всю неделю
     const loudly = () => { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {} }; // иначе iPhone молчит при боковом переключателе
-    const on = () => {
+    const on = e => {
+      if (e && e.type === 'pointerdown' && e.pointerType !== 'mouse') return; // палец ещё не отпущен: для iPhone это не нажатие
+      if (ctx && e && ctx.state !== 'running' && asked && performance.now() - asked > 1500) { try { ctx.close(); } catch (x) {} ctx = null; } // после звонка или сна Web Audio иногда не просыпается: берём новый
       if (!ctx) {
-        const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-        loudly(); try { ctx = new A(); } catch (e) { return; }
-        const top = ctx.createDynamicsCompressor(); top.threshold.value = -3; top.knee.value = 2; top.ratio.value = 18; top.attack.value = 0.002; top.release.value = 0.12; top.connect(ctx.destination);
-        out = ctx.createGain(); out.gain.value = quiet ? 0 : 1; out.connect(top);
-        bus = ctx.createDynamicsCompressor(); bus.threshold.value = -14; bus.ratio.value = 6; bus.attack.value = 0.002; bus.release.value = 0.18; bus.connect(out);
-        noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
-        const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        const A = window.AudioContext || window.webkitAudioContext; asked = 0;
+        loudly(); try { ctx = new A(); } catch (x) { ctx = null; }
+        if (ctx) {
+          const top = ctx.createDynamicsCompressor(); top.threshold.value = -3; top.knee.value = 2; top.ratio.value = 18; top.attack.value = 0.002; top.release.value = 0.12; top.connect(ctx.destination);
+          out = ctx.createGain(); out.gain.value = quiet ? 0 : 1; out.connect(top);
+          bus = ctx.createDynamicsCompressor(); bus.threshold.value = -14; bus.ratio.value = 6; bus.attack.value = 0.002; bus.release.value = 0.18; bus.connect(out);
+          noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+          const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        }
       }
-      if (ctx.state !== 'running') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
+      if (ctx && ctx.state !== 'running') { asked = asked || performance.now(); const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } else asked = 0;
+      // играть без нового касания iPhone даёт только плеерам, созданным прямо в нажатии: держим запас. Протянутый палец не годится
+      if (!IPHONE || !e || (e.type === 'touchend' && moved)) return; if (e.type === 'click') blanks = [];
+      while (blanks.length < 8) { const a = new Audio(); a.preload = 'auto'; a.load(); blanks.push(a); }
+      try { navigator.mediaSession.metadata = navigator.mediaSession.metadata || new MediaMetadata({ title: 'Адвент-календарь 2.0', artist: 'Бюро Санты' }); } catch (x) {} // подпись на экране блокировки
     };
     // файл качаем и разбираем заранее, до первого касания
     const load = n => bufs[n] || (bufs[n] = fetch(SND + n + '.mp3' + V).then(r => { if (!r.ok) throw new Error(n); return r.arrayBuffer(); })
-      .then(raw => new Promise((ok, no) => { const p = (OC ? new OC(1, 1, 44100) : ctx).decodeAudioData(raw, ok, no); if (p && p.then) p.then(ok, no); })).catch(e => { delete bufs[n]; throw e; }));
-    const need = (...a) => a.forEach(n => load(n).catch(() => {}));
-    function play(n, gain = 1) { // если файл ещё в пути, вступит с нужного места: музыка не отстанет от колеса
-      const t0 = performance.now(); let src = null, g = null, over = false;
-      const stop = (sec = 0.25) => { over = true; if (!src) return; const t = ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + sec); src.stop(t + sec + 0.03); };
-      on(); if (ctx) load(n).then(b => {
-        const late = (performance.now() - t0) / 1000; if (over || late > b.duration - 0.15) return;
-        src = ctx.createBufferSource(); g = ctx.createGain(); g.gain.value = gain; src.buffer = b; src.connect(g).connect(out); src.start(0, late < 0.04 ? 0 : late);
-      }).catch(() => {});
-      return { stop };
+      .then(raw => { urls[n] = URL.createObjectURL(new Blob([raw], { type: 'audio/mpeg' })); return new Promise((ok, no) => { const p = (OC ? new OC(1, 1, 44100) : ctx).decodeAudioData(raw, ok, no); if (p && p.then) p.then(ok, no); }); }).catch(e => { delete bufs[n]; throw e; }));
+    const playerOf = n => { let a = players[n]; if (!a && (a = blanks.pop())) { a.src = urls[n]; a.load(); players[n] = a; } return a; };
+    const need = (...a) => a.forEach(n => load(n).then(() => { if (IPHONE) playerOf(n); }).catch(() => {}));
+    // разрешил ли браузер звук. На iPhone палец, который ехал по колесу, нажатием не считается (WebKit 212117)
+    const awake = async ms => { on(); const t = performance.now(); while (ctx && ctx.state !== 'running' && performance.now() - t < ms) await wait(25); return !ctx || ctx.state === 'running'; };
+    function play(n, gain = 1, way = IPHONE ? 'плеер' : 'web') { // если файл ещё в пути, вступит с нужного места: музыка не отстанет от колеса
+      let t0 = performance.now(), over = false, a = null, src = null, g = null, from = 0; const late = () => (performance.now() - t0) / 1000, me = { n, how: 'не вступила', sec: 0 }; diary = [...diary.slice(-9), me];
+      const at = me.at = () => a ? a.currentTime : src ? ctx.currentTime - from : 0;
+      const web = b => {
+        const skip = late() < 0.04 ? 0 : late(); if (over || !ctx || skip > b.duration - 0.15) return; me.how = 'web ' + ctx.state;
+        src = ctx.createBufferSource(); g = ctx.createGain(); g.gain.value = gain; src.buffer = b; src.connect(g).connect(out); src.start(0, skip); from = ctx.currentTime - skip; src.onended = () => { me.sec = me.sec || at(); };
+      };
+      const player = b => {
+        const p = playerOf(n); if (!p) return web(b); let gone = false; a = p; me.how = 'плеер';
+        const spare = why => { if (gone || a !== p) return; gone = true; p.pause(); a = null; web(b); me.how += ' (плеер: ' + why + ')'; }; // отказал: играет Web Audio с того же места
+        const jump = () => { if (late() > 0.4 && !over) p.currentTime = late(); };
+        p.muted = quiet; try { p.volume = Math.min(1, gain); } catch (e) {} if (p.readyState) { p.currentTime = late() > 0.4 ? late() : 0; } else p.addEventListener('loadedmetadata', jump, { once: true });
+        p.onended = () => { me.sec = p.duration; }; const r = p.play(); if (r && r.catch) r.catch(e => { if (!over) spare(e.name); });
+        setTimeout(() => { if (!over && !p.ended && p.currentTime < 0.05) spare('стоит'); }, 900);
+      };
+      const stop = (sec = 0.25) => {
+        if (over) return; over = true; me.sec = me.sec || at();
+        if (a) { if (sec < 0.2 || a.duration - a.currentTime > 1.3) a.pause(); return; } // последнюю секунду даём дозвучать: плавно приглушить iPhone не умеет
+        if (!src) return; const t = ctx.currentTime; g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + sec); src.stop(t + sec + 0.03);
+      };
+      // колесо ждёт, пока музыка дойдёт до нужного места: плеер вступает не мгновенно
+      const until = async (sec, most) => { if (!a && !src) return; const t = performance.now(); while (!over && at() < sec && performance.now() - t < most) await new Promise(requestAnimationFrame); t0 = performance.now() - Math.max(sec, at()) * 1000; };
+      on(); if (ctx || IPHONE) load(n).then(b => { if (over || late() > b.duration - 0.15) return; way === 'плеер' ? player(b) : web(b); }).catch(() => { me.how = 'файл не пришёл'; });
+      return { stop, until, me, at };
     }
+    // что было со звуком: строка для бота и панели проверки
+    const report = () => (quiet ? 'ВЫКЛЮЧЕН кнопкой' : 'включён') + '; ' + (diary.map(m => m.n + ' ' + m.how + ' ' + (m.sec || m.at()).toFixed(1)).join(', ') || 'ничего не играло') + '; web audio ' + (ctx ? ctx.state : 'нет') + ', канал ' + ((navigator.audioSession || {}).type || 'нет') + (calm ? ', без анимаций' : '');
+    addEventListener('touchstart', () => { moved = false; }, { passive: true, capture: true }); addEventListener('touchmove', () => { moved = true; }, { passive: true, capture: true });
+    addEventListener('visibilitychange', () => { if (document.hidden) for (const n in players) players[n].pause(); });
     const env = (g, at, a, len, v) => { g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + a); g.gain.exponentialRampToValueAtTime(0.0001, at + len); };
     const tone = (f, d, len, v, type = 'sine', to) => {
       if (!ctx) return; const o = ctx.createOscillator(), g = ctx.createGain(), at = ctx.currentTime + d;
@@ -192,11 +226,11 @@
     const live = () => ctx && ctx.state === 'running'; // щелчков много: если звук спит, не копим их в кучу
     const ear = () => { // выключатель звука
       const b = h('button.ear', { type: 'button', html: '<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 9.4v5.2h3.4L12 19V5L7.400 9.4z" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path class="w" d="M15.200 9.200c1.500 1.700 1.500 3.900 0 5.600M17.800 6.600c3 3.200 3 7.600 0 10.800"/><path class="x" d="M15.600 9.600l5 4.800m0-4.800l-5 4.800"/></g></svg>' });
-      const set = () => { b.setAttribute('aria-pressed', !quiet); b.setAttribute('aria-label', quiet ? 'Включить звук' : 'Выключить звук'); if (out) out.gain.value = quiet ? 0 : 1; };
-      b.addEventListener('click', () => { quiet = !quiet; try { localStorage.setItem(MUTE, quiet ? '1' : '0'); } catch (e) {} set(); }); set(); return b;
+      const set = () => { b.setAttribute('aria-pressed', !quiet); b.setAttribute('aria-label', quiet ? 'Включить звук' : 'Выключить звук'); if (out) out.gain.value = quiet ? 0 : 1; for (const n in players) players[n].muted = quiet; };
+      b.addEventListener('click', () => { quiet = !quiet; try { quiet ? localStorage.setItem(MUTE, Date.now()) : localStorage.removeItem(MUTE); } catch (e) {} set(); }); set(); return b;
     };
     return {
-      on, load, need, play, ear, loudly,
+      on, load, need, play, ear, loudly, awake, report,
       tick: (v, soft) => { if (!live()) return; const k = soft ? 0.42 : 1; hiss(0, 0.03, (1.8 + 2.2 * v) * k, 1900, 1.1); tone(980, 0, 0.028, (0.22 + 0.2 * v) * k, 'triangle', 520); },
       ice: () => { if (!live()) return; const f = 2600 + Math.random() * 2600; tone(f, 0, 0.07, 0.3, 'triangle', f * 0.94); hiss(0, 0.05, 4, f, 3); },
       result: () => { bell(784, 0, 0.26); bell(1175, 0.13, 0.26); },
@@ -209,8 +243,7 @@
       no: () => { tone(392, 0, 0.15, 0.3, 'triangle', 370); tone(311, 0.17, 0.26, 0.3, 'triangle', 280); },
     };
   })();
-  addEventListener('pointerdown', sound.on, { passive: true });
-  addEventListener('touchend', sound.on, { passive: true });
+  for (const n of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(n, sound.on, { passive: true, capture: true });
 
   /* ---------- снег ---------- */
   (function snow() {

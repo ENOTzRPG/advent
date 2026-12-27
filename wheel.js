@@ -4,7 +4,7 @@
   const A = window.ADVENT; if (A.PAGE !== 'wheel') return;
   const { C, T, IMG, V, ALL, START, h, btn, wait, sound, calm, cap } = A;
   const RING = ['orange', 'white', 'red', 'green', 'pink', 'blue', 'yellow', 'purple']; // по часовой от верха, как на рисунке
-  const PULL = 480, RUN = 15000, LAPS = 12; // музыка написана под эти времена: zvuk/muzyka.py
+  const PULL = 480, RUN = 15000, LAPS = calm ? 4 : 12; // музыка написана под эти времена: zvuk/muzyka.py
   const mod = (a, b) => ((a % b) + b) % b, rnd = (a, b) => a + Math.random() * (b - a);
   let day = 'red'; const pic = n => IMG + day + '/' + n + '.webp' + V;
 
@@ -99,11 +99,11 @@
     A.edit(s => { s.count = s.lastDay === today ? (s.count || 0) + 1 : 1; s.opened.push(color); s.last = color; s.lastDay = today; s.days[color] = A.now(); if (final) s.jackpotAt = A.now(); });
     A.queue(final ? 'jackpot' : 'spin-' + color, final ? jackpotLetter() : first ? 'Мама крутанула рулетку. Джекпот ей отменили, выпал красный (1 из 8).' : 'Мама крутит рулетку: выпал ' + T.names[color] + ' (' + n + ' из 8).');
     A.remember(); say(); lights('fast');
-    const music = calm ? null : sound.play(day, 0.92); soft = !!music;
+    const music = sound.play(day, 0.92); soft = true;
     sound.need(...(first ? ['fanfara', 'scratch', 'bam', 'rewind', 'boing', 'r-red'] : final ? ['fanfara', 'bam', 'pobeda'] : ['r-' + color]));
-    await roll(R - 13, PULL, out2);
-    await roll(ahead(first ? 'orange' : color, calm ? 1 : LAPS, rnd(-16, -11.5)), calm ? 2600 : RUN, fling);
-    await rock(1.4, 520); soft = false; if (music) music.stop(0.3);
+    await roll(R - 13, PULL, out2); await music.until(PULL / 1000, 450);
+    await roll(ahead(first ? 'orange' : color, LAPS, rnd(-16, -11.5)), RUN, fling);
+    await rock(1.4, 520); soft = false; music.stop(0.3);
     const letter = A.flush();
     if (first) await cancelled(); else if (final) return approved(letter);
     lights('slow'); result(color, true); busy = false;
@@ -136,7 +136,7 @@
     say(tagOf(color), h('p.big', { text: (T.results[color] ? T.results[color] + ' ' : '') + 'Открывай ' + T.names[color] + ' пакет' }), go('Показать открытку', color + '/'), color === 'red' ? h('p.note', { text: T.told }) : null);
   }
   function jackpot(sent, quiet) { // sent: да, нет или письмо ещё в пути; маму ждать почту не заставляем
-    busy = false; drawTags(!quiet); if (quiet) { heroes(); sign.getAnimations().forEach(a => a.cancel()); sign.style.transform = 'translate(-50%,0)'; sign.classList.add('on'); verdict.classList.add('on'); } const tellHim = btn('Рассказать Тиме', () => A.tell('Тим, мне выпал ДЖЕКПОТ! Открываю оранжевый пакет.')); tellHim.hidden = true;
+    busy = false; drawTags(!quiet); if (quiet) { heroes(); sign.getAnimations().forEach(a => a.cancel()); sign.style.transform = 'translate(-50%,0)'; sign.classList.add('on'); verdict.classList.add('on'); } const tellHim = btn('Рассказать Санте', () => A.tell('Санта, мне выпал ДЖЕКПОТ! Открываю оранжевый пакет.')); tellHim.hidden = true;
     Promise.resolve(sent).then(ok => { tellHim.hidden = !!ok; });
     say(h('div.under'), h('p.big', { text: 'Настоящий. Открывай оранжевый пакет' }), h('p', { text: 'Сначала письмо. Потом переверни бирку.' }),
       tellHim,
@@ -164,12 +164,12 @@
     stage.classList.toggle('asleep', !!done);
     say(spinButton(), done
       ? [h('p.note', { text: note || 'Сегодня был ' + T.names[s.last] + '. Завтра можно снова.' }), s.last ? go('Показать открытку', s.last + '/', '.line') : null]
-      : [h('p.note', { text: T.wheels[day] }), A.toTima('Позвать Тиму', 'call', T.call, '.line')]);
+      : [h('p.note', { text: T.wheels[day] }), A.toTima('Позвать Санту', 'call', T.call, '.line')]);
   }
   function finished() {
     const s = A.load(); lights('slow');
     if (!s.choice) { const m = (s.mail || {}).jackpot; return jackpot(!m || !!m.ok, true); }
-    say(h('p.big', { text: 'Все пакеты открыты.' }), h('p', { text: 'Мастерская Санты закрыта до 2028 года. Енот уволен до следующей зимы.' }), go('Последний подарок', 'orange/'));
+    say(h('p.big', { text: 'Все пакеты открыты.' }), h('p', { text: 'Мастерская Санты закрыта до 2028 года. Тайный Санта уволен до следующей зимы.' }), go('Последний подарок', 'orange/'));
   }
   function countdown() {
     lights('off'); stage.classList.add('asleep'); tags.replaceChildren(); sound.need('r-pink');
@@ -237,8 +237,13 @@
   const release = () => {
     if (!drag) return; const d = drag; drag = null; if (busy) return;
     const s = A.load() || A.fresh(); const tap = Math.abs(d.sum) < 3 && performance.now() - d.t < 350;
-    if ((tap || Math.abs(d.sum) > 24) && A.nextColor(s)) { if (s.lastDay === A.day() && C.spinsPerDay) turn(d.r, performance.now()); spin(); } else if (d.sum) roll(d.r, 260, out2);
+    if ((tap || Math.abs(d.sum) > 24) && A.nextColor(s)) { if (s.lastDay === A.day() && C.spinsPerDay) turn(d.r, performance.now()); tap ? setTimeout(spin, 30) : launch(s); } else if (d.sum) roll(d.r, 260, out2);
   };
+  // iPhone не включает звук, если палец ехал, а не нажал. Тогда колесо остаётся взведённым и ждёт нажатия: иначе весь прокрут прошёл бы в тишине
+  async function launch(s) {
+    if ((s.lastDay === A.day() && C.spinsPerDay) || await sound.awake(260)) return spin();
+    if (busy) return; lights('mad'); say(spinButton(), h('p.big', { text: 'Взведено! Теперь жми.' }));
+  }
   wheel.addEventListener('pointerup', release); wheel.addEventListener('pointercancel', release);
 
   paintLamps(); open(); A.mailman();

@@ -17,7 +17,7 @@
       <g fill="currentColor" font-family="Courier New,Courier,monospace" font-weight="700" text-anchor="middle"><text font-size="13" letter-spacing="1.2"><textPath href="#${a}" startOffset="50%">${top}</textPath></text>
       <text font-size="12" letter-spacing="1"><textPath href="#${b}" startOffset="50%">${bottom}</textPath></text><text x="60" y="65" font-size="15">${mid}</text></g></svg>`;
   };
-  const postmark = t => h('div.postmark', { html: ring('БЮРО САНТЫ', 'ЕНОТ И СЛОН', A.date(t)) + '<svg class="waves" viewBox="0 0 90 60" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6"><path d="M0 8q11-9 22 0t22 0 22 0 22 0"/><path d="M0 23q11-9 22 0t22 0 22 0 22 0"/><path d="M0 38q11-9 22 0t22 0 22 0 22 0"/><path d="M0 53q11-9 22 0t22 0 22 0 22 0"/></g></svg>' });
+  const postmark = t => h('div.postmark', { html: ring('БЮРО САНТЫ', 'ЛИЧНО СЛОНУ', A.date(t)) + '<svg class="waves" viewBox="0 0 90 60" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6"><path d="M0 8q11-9 22 0t22 0 22 0 22 0"/><path d="M0 23q11-9 22 0t22 0 22 0 22 0"/><path d="M0 38q11-9 22 0t22 0 22 0 22 0"/><path d="M0 53q11-9 22 0t22 0 22 0 22 0"/></g></svg>' });
   const edge = 'M0 0' + 'h2.5a3.5 3.5 0 0 0 7 0h2.5'.repeat(8) + 'v2.4a3.5 3.5 0 0 0 0 7v2.4'.repeat(10) + 'h-2.5a3.5 3.5 0 0 0-7 0h-2.5'.repeat(8) + 'v-2.4a3.5 3.5 0 0 0 0-7v-2.4'.repeat(10) + 'z'; // зубчики
   const stamp = color => h('div.stamp', { 'data-c': color, html: `<svg viewBox="-2 -2 100 122" width="100" height="122" aria-hidden="true"><path d="${edge}" fill="#fffdf7" stroke="#2a2420" stroke-opacity=".4" stroke-width=".8"/><rect x="9" y="9" width="78" height="100" fill="var(--c)"/><image href="${IMG}${color}/toy.webp${V}" x="13" y="13" width="70" height="70"/><text x="82" y="103" text-anchor="end" font-family="Courier New,Courier,monospace" font-weight="700" font-size="15" fill="var(--on)">2027</text></svg>` });
 
@@ -29,9 +29,9 @@
   function recorder(kind, text) {
     const box = h('div.out'), label = 'Записать голосовое'; let blob = null, link = '';
     const start = btn(label, async () => {
-      if (!navigator.mediaDevices || !window.MediaRecorder) return A.tell('Тим, сейчас пришлю голосовое на польском. Сядь.');
+      if (!navigator.mediaDevices || !window.MediaRecorder) return A.tell('Санта, сейчас пришлю голосовое на польском. Сядь.');
       const mode = t => { try { if (navigator.audioSession) navigator.audioSession.type = t; } catch (e) {} };
-      let mic; mode('play-and-record'); try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { sound.loudly(); return box.replaceChildren(h('p.answer', { text: 'Микрофон закрыт. Разреши его в настройках сайта или скажи Тиме сама.' })); }
+      let mic; mode('play-and-record'); try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { sound.loudly(); return box.replaceChildren(h('p.answer', { text: 'Микрофон закрыт. Разреши его в настройках сайта.' })); }
       const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported(t)), rec = new MediaRecorder(mic, type ? { mimeType: type } : undefined), parts = [], t0 = Date.now();
       const stop = btn('Готово', () => rec.stop()), time = h('p.rec', { text: 'Говори... 0:00' }); start.hidden = true; box.replaceChildren(time, stop);
       const tick = setInterval(() => { const n = (Date.now() - t0) / 1000 | 0; time.textContent = 'Говори... 0:' + pad(n); if (n >= 59) rec.stop(); }, 300);
@@ -39,7 +39,7 @@
       rec.onstop = () => {
         clearInterval(tick); mic.getTracks().forEach(t => t.stop()); sound.loudly(); blob = new Blob(parts, { type: rec.mimeType }); if (link) URL.revokeObjectURL(link); link = URL.createObjectURL(blob);
         start.textContent = 'Записать ещё раз'; start.classList.add('line'); start.hidden = false;
-        box.replaceChildren(h('audio', { controls: true, src: link, preload: 'auto' }), A.sender('Отправить Тиме', () => A.postFile(kind, text, blob), () => 'Тим, сейчас пришлю голосовое на польском. Сядь.'));
+        box.replaceChildren(h('audio', { controls: true, src: link, preload: 'auto' }), A.sender('Отправить Санте', () => A.postFile(kind, text, blob), () => 'Санта, сейчас пришлю голосовое на польском. Сядь.'));
       };
       rec.start(500);
     });
@@ -51,7 +51,7 @@
       const f = file.files[0]; if (!f) return; const img = new Image(), url = URL.createObjectURL(f); img.src = url; try { await img.decode(); } catch (e) { return A.toast('Это не похоже на фото'); }
       const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight)), c = h('canvas', { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
       const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.88)); file.value = ''; pick.textContent = 'Другое фото'; pick.classList.add('line');
-      box.replaceChildren(h('img.shot', { src: url, alt: 'Фото картины' }), A.sender('Отправить Тиме', () => A.postFile(kind, text, blob), () => 'Тим, шедевр готов. Сейчас пришлю фото, готовь стену.'));
+      box.replaceChildren(h('img.shot', { src: url, alt: 'Фото картины' }), A.sender('Отправить Санте', () => A.postFile(kind, text, blob), () => 'Санта, шедевр готов. Сейчас пришлю фото, готовь стену.'));
     });
     return [file, box, pick];
   }
@@ -60,8 +60,8 @@
   const tasks = {
     red() {
       const name = h('input', { type: 'text', maxlength: 22, placeholder: 'Имя ёлки', 'aria-label': 'Имя ёлки', autocomplete: 'off', enterkeyhint: 'done' }), out = h('div.out');
-      const paper = (n, d) => { const c = h('div.cert', {}, h('small', { text: 'Свидетельство о рождении' }), h('strong', { text: n }), h('p', { text: 'Вид: ёлка. Рост: пока стыдно говорить.' }), h('p', { text: 'Опекун: Слон. Свидетель: Енот.' }), h('div.seal', { html: ring('БЮРО САНТЫ', 'ПРИЗНАНО ЁЛКОЙ', d, 104) }));
-        return [c, toTima('Прислать Тиме', 'tree', 'Мамину ёлку зовут ' + n + '. Свидетельство выдано ' + d + ', Бюро Санты в курсе.')]; };
+      const paper = (n, d) => { const c = h('div.cert', {}, h('small', { text: 'Свидетельство о рождении' }), h('strong', { text: n }), h('p', { text: 'Вид: ёлка. Рост: пока стыдно говорить.' }), h('p', { text: 'Опекун: Слон. Свидетель: Тайный Санта.' }), h('div.seal', { html: ring('БЮРО САНТЫ', 'ПРИЗНАНО ЁЛКОЙ', d, 104) }));
+        return [c, toTima('Прислать Санте', 'tree', 'Мамину ёлку зовут ' + n + '. Свидетельство выдано ' + d + ', Бюро Санты в курсе.')]; };
       const issue = () => { const n = name.value.trim(); if (!n) return nudge(name); name.blur(); put('tree', [n, A.date()]); const p = paper(n, A.date()); reveal(out, p); setTimeout(() => slam(p[0].querySelector('.seal')), 350); };
       name.addEventListener('keydown', e => { if (e.key === 'Enter') issue(); });
       const old = data().tree; if (old) { name.value = old[0]; out.append(...paper(old[0], old[1])); }
@@ -69,7 +69,7 @@
     },
     blue() {
       const out = h('div.out'), grid = h('div.rates');
-      const set = (n, quiet) => { for (const b of grid.children) b.setAttribute('aria-pressed', b.textContent === String(n)); const say = [h('p.answer', { text: X.rates[n] }), toTima('Прислать Тиме', 'rate', 'Мама попробовала Biscoff с закрытыми глазами: ' + n + ' из 10. ' + X.rates[n])]; if (quiet) out.replaceChildren(...say); else { put('rate', n); sound.stamp(); reveal(out, say); } };
+      const set = (n, quiet) => { for (const b of grid.children) b.setAttribute('aria-pressed', b.textContent === String(n)); const say = [h('p.answer', { text: X.rates[n] }), toTima('Прислать Санте', 'rate', 'Мама попробовала Biscoff с закрытыми глазами: ' + n + ' из 10. ' + X.rates[n])]; if (quiet) out.replaceChildren(...say); else { put('rate', n); sound.stamp(); reveal(out, say); } };
       for (let i = 1; i <= 10; i++) grid.append(h('button', { type: 'button', text: i, 'aria-pressed': 'false', on: { click: () => set(i) } }));
       if (data().rate) set(data().rate, true);
       return [grid, out];
@@ -83,7 +83,7 @@
     },
     yellow() {
       const out = h('div.out');
-      const paper = d => { const c = h('div.badge', {}, h('img', { src: IMG + 'yellow/toy.webp' + V, alt: '' }), h('div', {}, h('small', { text: 'Пропуск' }), h('strong', { text: 'Банан' }), h('p', { text: 'Должность: ягода' }), h('p', { text: 'Действует, пока не съедят' })), h('div.seal', { html: ring('БЮРО САНТЫ', 'ДОПУЩЕН', d, 92) })); return [c, toTima('Прислать Тиме', 'pass', 'Банан допущен к работе. Должность: ягода. Пропуск у мамы.')]; };
+      const paper = d => { const c = h('div.badge', {}, h('img', { src: IMG + 'yellow/toy.webp' + V, alt: '' }), h('div', {}, h('small', { text: 'Пропуск' }), h('strong', { text: 'Банан' }), h('p', { text: 'Должность: ягода' }), h('p', { text: 'Действует, пока не съедят' })), h('div.seal', { html: ring('БЮРО САНТЫ', 'ДОПУЩЕН', d, 92) })); return [c, toTima('Прислать Санте', 'pass', 'Банан допущен к работе. Должность: ягода. Пропуск у мамы.')]; };
       const issue = btn('Выдать пропуск', () => { put('pass', A.date()); issue.remove(); const p = paper(A.date()); reveal(out, p); setTimeout(() => slam(p[0].querySelector('.seal')), 350); setTimeout(() => sound.play('r-yellow', 0.9), 700); });
       sound.need('r-yellow'); if (data().pass) { out.append(...paper(data().pass)); return [out]; }
       return [issue, out];
@@ -94,7 +94,7 @@
         while ((left = end - Date.now()) > 0) { num.textContent = Math.ceil(left / 1000); sound.ice(); await wait(110 + Math.random() * 60); }
         card.classList.remove('shake'); num.textContent = '0'; sound.result(); go.textContent = 'Хватит, оно поняло'; setTimeout(() => { go.disabled = false; go.textContent = 'Трясти ещё'; num.textContent = '10'; }, 3500);
       });
-      return [h('ol', {}, h('li', { text: X.steps[0] }), h('li', {}, h('span', { text: X.steps[1] }), h('div.shaker', {}, num, go)), h('li', { text: X.steps[2] })), h('p.warn', { text: X.warning }), toTima('Позвать Тиму смотреть', 'shake', 'Мамин лимонад готов. Звони, она покажет.')];
+      return [h('ol', {}, h('li', { text: X.steps[0] }), h('li', {}, h('span', { text: X.steps[1] }), h('div.shaker', {}, num, go)), h('li', { text: X.steps[2] })), h('p.warn', { text: X.warning }), toTima('Позвать Санту смотреть', 'shake', 'Мамин лимонад готов. Звони, она покажет.')];
     },
     purple() {
       const c = h('canvas.sign-pad', { 'aria-label': 'Поле для подписи' }), out = h('div.out'); let g, last = null, ink = 0;
@@ -190,7 +190,7 @@
     const text = c.kind === 'thing' ? 'Вещь: ' + c.text : 'Массаж', seal = h('div.approved', { text: 'Принято' });
     A.show(h('div.cardpage', {}, home(), h('section.coupon', {}, h('h1', { text: 'Купон' }), c.kind === 'late' ? h('p', { text: 'Сутки прошли, Бюро Санты выбрало само.' }) : null, h('p.choice', { text }), seal, fail), h('p.big', { text: 'Остался последний подарок' }), btn('Открыть', last)));
     if (sent) { setTimeout(() => { seal.classList.add('on'); slam(seal); }, 450); } else seal.classList.add('on');
-    (sent || A.flush()).then(ok => { if (!ok && A.load().mail.choice && !A.load().mail.choice.ok) fail.append(h('p', { text: 'Письмо Тиме не ушло. Расскажи ему сама.' }), btn('Написать Тиме', () => A.tell(c.kind === 'thing' ? 'Я выбрала вещь: ' + c.text : 'Я выбрала массаж!'))); });
+    (sent || A.flush()).then(ok => { if (!ok && A.load().mail.choice && !A.load().mail.choice.ok) fail.append(h('p', { text: 'Письмо Санте не ушло. Расскажи сама.' }), btn('Написать Санте', () => A.tell(c.kind === 'thing' ? 'Я выбрала вещь: ' + c.text : 'Я выбрала массаж!'))); });
   }
 
   async function unlock() { // рисунок лежит зашифрованным, ключ только на бирке
