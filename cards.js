@@ -214,6 +214,7 @@
     after(sent);
   }
   function after(sent) {
+    ready().catch(() => {});
     const c = A.load().choice, fail = h('div.out');
     const text = c.kind === 'thing' ? 'Вещь: ' + c.text : 'Массаж', seal = h('div.approved', { text: 'Принято' });
     A.show(h('div.cardpage', {}, home(), h('section.coupon', {}, h('h1', { text: 'Купон' }), c.kind === 'late' ? h('p', { text: 'Сутки прошли, Бюро Санты выбрало само.' }) : null, h('p.choice', { text }), seal, fail), h('p.big', { text: 'Остался последний подарок' }), btn('Открыть', last)));
@@ -227,10 +228,12 @@
     const raw = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)), k = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
     return new Blob([await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, k, buf.slice(12))], { type: 'image/jpeg' });
   }
+  let pic = null; // рисунок весит около 2 МБ: качаем, пока мама читает про купон, и по кнопке он открывается сразу
+  const ready = () => pic = pic || unlock().then(b => b || (pic = null), e => { pic = null; throw e; });
   async function last() {
-    sound.flip(); let blob = null; try { blob = await unlock(); } catch (e) {}
+    sound.flip(); let blob = null; try { blob = await ready(); } catch (e) {}
     if (!blob) return A.show(h('section.sheet.mid', {}, h('img.toy', { src: IMG + 'orange/toy.webp' + V, alt: '' }), h('h2', { text: 'Ключ на бирке' }), h('p', { text: 'Наведи камеру на оборот оранжевой бирки. Последний подарок откроется только с неё.' }), toTima('Бирка потерялась', 'key', 'Мама не может открыть последний подарок: оранжевая бирка потерялась. Пришли ей фото бирки или ссылку с неё.', '.line'), home('.quiet')));
-    const img = h('img', { alt: 'Рисунок: мама и Тима обнимаются у новогодней ёлки, на ветке рядом висят слон и енот в таких же шарфах' }); img.src = URL.createObjectURL(blob); await img.decode().catch(() => {});
+    const img = h('img', { alt: 'Рисунок: мама и Тима обнимаются у новогодней ёлки, рядом в снегу так же сидят слон и енот' }); img.src = URL.createObjectURL(blob); await img.decode().catch(() => {});
     const view = h('div.view', {}, img), foot = h('div.foot', {}, h('p.big', { text: 'Слон и Енот. 1 января 2026' }), btn('Сохранить себе', async () => {
       const f = new File([blob], 'slon-i-enot.jpg', { type: 'image/jpeg' });
       if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) {} } else { const a = h('a', { href: img.src, download: f.name }); a.click(); }
@@ -240,8 +243,8 @@
     A.show(h('div.last', {}, view, foot));
     sound.play('elka');
     if (calm) { foot.classList.add('on'); return; }
-    // сначала только две игрушки на ветке, потом камера отъезжает, и рядом стоят те, кто в таких же шарфах
-    await img.animate([{ transform: 'scale(4.2)', opacity: 0 }, { transform: 'scale(4.2)', opacity: 1, offset: 0.1 }, { transform: 'scale(4)', offset: 0.42, easing: 'cubic-bezier(.45,0,.2,1)' }, { transform: 'scale(1)', opacity: 1 }], { duration: 10400, easing: 'linear' }).finished.catch(() => {});
+    // сначала только слон и енот в снегу, потом камера отъезжает к тем, кто обнимается рядом так же
+    await img.animate([{ transform: 'scale(3.3)', opacity: 0 }, { transform: 'scale(3.3)', opacity: 1, offset: 0.1 }, { transform: 'scale(3.12)', offset: 0.42, easing: 'cubic-bezier(.45,0,.2,1)' }, { transform: 'scale(1)', opacity: 1 }], { duration: 10400, easing: 'linear' }).finished.catch(() => {});
     foot.classList.add('on'); A.confetti(90); A.fireworks(5200, 480, 0.25, true);
   }
 
